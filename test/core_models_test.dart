@@ -1,0 +1,249 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'dart:typed_data';
+
+import 'package:lastbite/core/models.dart';
+import 'package:lastbite/core/map_links.dart';
+import 'package:lastbite/core/route_service.dart';
+import 'package:lastbite/features/customer/customer_home.dart';
+import 'package:lastbite/features/reminders/reminder_service.dart';
+import 'package:lastbite/features/shops/shop_home.dart';
+
+void main() {
+  test('pickup code round trips without losing IDs or token', () {
+    const code = PickupCode(
+      bagId: 'bagA',
+      slotId: 'slotB',
+      token: '0123456789abcdef',
+    );
+    final decoded = PickupCode.parse(code.encode());
+    expect(decoded.bagId, code.bagId);
+    expect(decoded.slotId, code.slotId);
+    expect(decoded.token, code.token);
+  });
+
+  test('a non-LastBite code is rejected', () {
+    expect(
+      () => PickupCode.parse('https://example.com/claim'),
+      throwsFormatException,
+    );
+    expect(
+      () => PickupCode.parse('lastbite:bag::token'),
+      throwsFormatException,
+    );
+  });
+
+  test('offer rejects impossible quantity or price', () {
+    final start = DateTime.now().add(const Duration(hours: 1));
+    final end = start.add(const Duration(hours: 1));
+    expect(
+      () => OfferDraft(
+        category: 'bakery',
+        originalPricePkr: 500,
+        pricePkr: 250,
+        quantity: 0,
+        pickupStart: start,
+        pickupEnd: end,
+        photoBytes: Uint8List.fromList([1, 2, 3]),
+      ).validate(),
+      throwsArgumentError,
+    );
+    expect(
+      () => OfferDraft(
+        category: 'bakery',
+        originalPricePkr: 100,
+        pricePkr: 250,
+        quantity: 5,
+        pickupStart: start,
+        pickupEnd: end,
+        photoBytes: Uint8List.fromList([1, 2, 3]),
+      ).validate(),
+      throwsArgumentError,
+    );
+  });
+
+  test('valid offer passes validation', () {
+    final start = DateTime.now().add(const Duration(hours: 1));
+    final end = start.add(const Duration(hours: 1));
+    expect(
+      () => OfferDraft(
+        category: 'meals',
+        originalPricePkr: 800,
+        pricePkr: 350,
+        quantity: 5,
+        pickupStart: start,
+        pickupEnd: end,
+        photoBytes: Uint8List.fromList([1, 2, 3]),
+      ).validate(),
+      returnsNormally,
+    );
+  });
+
+  test('city matching ignores case and repeated spaces', () {
+    expect(
+      normalizeCity('  Dera   Ghazi Khan '),
+      normalizeCity('dera ghazi khan'),
+    );
+    expect(sameCity(' Lahore ', 'lahore'), isTrue);
+    expect(sameCity('Lahore', 'Karachi'), isFalse);
+    expect(sameCity('', ''), isFalse);
+  });
+
+  test('new offers require a photo', () {
+    final start = DateTime.now().add(const Duration(hours: 1));
+    expect(
+      () => OfferDraft(
+        category: 'bakery',
+        originalPricePkr: 500,
+        pricePkr: 250,
+        quantity: 1,
+        pickupStart: start,
+        pickupEnd: start.add(const Duration(hours: 1)),
+      ).validate(),
+      throwsArgumentError,
+    );
+  });
+
+  test('Google Maps links use the saved shop coordinates', () {
+    expect(
+      shopMapUri(31.5204, 74.3587).queryParameters['query'],
+      '31.5204,74.3587',
+    );
+    expect(
+      shopDirectionsUri(31.5204, 74.3587).queryParameters['destination'],
+      '31.5204,74.3587',
+    );
+  });
+
+  test('availableSlotCountsByBag separates paid and free available slots', () {
+    final slots = [
+      {'bagId': 'bag1', 'mode': 'paid', 'status': 'available'},
+      {'bagId': 'bag1', 'mode': 'paid', 'status': 'reserved'},
+      {'bagId': 'bag1', 'mode': 'free', 'status': 'available'},
+      {'bagId': 'bag2', 'mode': 'free', 'status': 'available'},
+      {'bagId': 'bag3', 'mode': 'paid', 'status': 'collected'},
+    ];
+
+    final paidCounts = availableSlotCountsByBag(slots, mode: 'paid');
+    final freeCounts = availableSlotCountsByBag(slots, mode: 'free');
+
+    expect(paidCounts, {'bag1': 1});
+    expect(freeCounts, {'bag1': 1, 'bag2': 1});
+  });
+
+  test(
+    'shop dashboard derives sales, donations and income from collected slots',
+    () {
+      final bagsById = {
+        'bag1': {'pricePkr': 300, 'originalPricePkr': 600},
+        'bag2': {'pricePkr': 450, 'originalPricePkr': 900},
+      };
+      final slots = [
+        {'bagId': 'bag1', 'mode': 'paid', 'status': 'collected'},
+        {'bagId': 'bag1', 'mode': 'paid', 'status': 'reserved'},
+        {'bagId': 'bag1', 'mode': 'free', 'status': 'collected'},
+        {'bagId': 'bag2', 'mode': 'paid', 'status': 'collected'},
+        {'bagId': 'bag2', 'mode': 'free', 'status': 'available'},
+      ];
+
+      final summary = ShopDashboardSummary.fromRecords(
+        slots: slots,
+        bagsById: bagsById,
+      );
+
+      expect(summary.collectedSales, 2);
+      expect(summary.collectedDonations, 1);
+      expect(summary.totalCollected, 3);
+      expect(summary.estimatedIncomePkr, 750);
+      expect(summary.originalValueSavedPkr, 2100);
+    },
+  );
+
+  test('reminderTimeFor schedules 15 minutes before future pickup or falls back safely', () {
+    final now = DateTime(2026, 12, 18, 17, 0);
+    final futureStart = DateTime(2026, 12, 18, 19, 0);
+    final futureEnd = DateTime(2026, 12, 18, 20, 0);
+
+    expect(
+      ReminderService.reminderTimeFor(
+        pickupStart: futureStart,
+        pickupEnd: futureEnd,
+        now: now,
+      ),
+      DateTime(2026, 12, 18, 18, 45),
+    );
+
+    final soonStart = DateTime(2026, 12, 18, 17, 5);
+    expect(
+      ReminderService.reminderTimeFor(
+        pickupStart: soonStart,
+        pickupEnd: futureEnd,
+        now: now,
+      ),
+      soonStart,
+    );
+
+    final activeStart = DateTime(2026, 12, 18, 16, 30);
+    expect(
+      ReminderService.reminderTimeFor(
+        pickupStart: activeStart,
+        pickupEnd: futureEnd,
+        now: now,
+      ),
+      now.add(const Duration(seconds: 10)),
+    );
+  });
+
+  test('osrmRouteUri formats lng,lat coordinates with geojson geometry', () {
+    final uri = osrmRouteUri(
+      const LatLng(31.5204, 74.3587),
+      const LatLng(31.5500, 74.3800),
+    );
+    expect(uri.host, 'router.project-osrm.org');
+    expect(uri.path, '/route/v1/driving/74.3587,31.5204;74.38,31.55');
+    expect(uri.queryParameters['geometries'], 'geojson');
+    expect(uri.queryParameters['overview'], 'full');
+  });
+
+  test('parseOsrmRoute converts geojson points and validates payload', () {
+    final route = parseOsrmRoute({
+      'routes': [
+        {
+          'distance': 4250.0,
+          'duration': 540.0,
+          'geometry': {
+            'coordinates': [
+              [74.3587, 31.5204],
+              [74.3700, 31.5350],
+              [74.3800, 31.5500],
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(route.distanceKm, closeTo(4.25, 0.0001));
+    expect(route.durationMin, closeTo(9.0, 0.0001));
+    expect(route.points, [
+      const LatLng(31.5204, 74.3587),
+      const LatLng(31.5350, 74.3700),
+      const LatLng(31.5500, 74.3800),
+    ]);
+
+    expect(() => parseOsrmRoute({'routes': []}), throwsFormatException);
+    expect(
+      () => parseOsrmRoute({
+        'routes': [
+          {
+            'distance': 100,
+            'duration': 10,
+            'geometry': {'coordinates': []},
+          },
+        ],
+      }),
+      throwsFormatException,
+    );
+    expect(() => parseOsrmRoute({}), throwsFormatException);
+  });
+}

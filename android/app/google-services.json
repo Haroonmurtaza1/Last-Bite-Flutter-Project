@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "776881532498",
+    "project_id": "lastbite-3d900",
+    "storage_bucket": "lastbite-3d900.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:776881532498:android:6ccd98dd6302089ec3798b",
+        "android_client_info": {
+          "package_name": "com.lastbite.app.lastbite"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAhpeJ957TEJzz1jlmELmA0K5m9KIrSbv8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,136 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function self(uid) { return signedIn() && request.auth.uid == uid; }
+    function user() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function role(value) { return signedIn() && user().role == value; }
+    function approvedCharity() { return role('charity') && user().charityApproved == true; }
+    function bag(id) { return get(/databases/$(database)/documents/bags/$(id)).data; }
+    function openBag(id) { return bag(id).closed == false && bag(id).pickupEnd > request.time; }
+
+    match /users/{uid} {
+      allow read: if self(uid);
+      allow create: if self(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role in ['customer', 'shop', 'charity']
+        && request.resource.data.charityApproved == false
+        && request.resource.data.favouriteShopIds is list
+        && request.resource.data.city is string
+        && request.resource.data.createdAt == request.time;
+      allow update: if self(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'favouriteShopIds', 'city'])
+        && request.resource.data.displayName is string
+        && request.resource.data.city is string
+        && request.resource.data.favouriteShopIds is list
+        && request.resource.data.favouriteShopIds.size() <= 100;
+      allow delete: if false;
+    }
+
+    match /shops/{shopId} {
+      allow read: if signedIn();
+      allow create: if self(shopId) && role('shop')
+        && request.resource.data.ownerUid == shopId
+        && request.resource.data.name is string
+        && request.resource.data.city is string
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && request.resource.data.createdAt == request.time;
+      allow update: if self(shopId) && role('shop')
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    match /bagImages/{bagId} {
+      allow read: if signedIn();
+      allow create: if role('shop')
+        && request.resource.data.bagId == bagId
+        && request.resource.data.shopId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/bags/$(bagId)).data.shopId == request.auth.uid
+        && request.resource.data.mimeType == 'image/jpeg'
+        && request.resource.data.bytes is bytes
+        && request.resource.data.bytes.size() > 0
+        && request.resource.data.bytes.size() <= 163840
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /bags/{bagId} {
+      allow read: if signedIn();
+      allow create: if role('shop')
+        && request.resource.data.shopId == request.auth.uid
+        && exists(/databases/$(database)/documents/shops/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/bagImages/$(bagId)).data.shopId == request.auth.uid
+        && request.resource.data.category in ['bakery', 'meals', 'sweets']
+        && request.resource.data.quantity is int
+        && request.resource.data.quantity >= 1
+        && request.resource.data.quantity <= 50
+        && request.resource.data.pricePkr is int
+        && request.resource.data.pricePkr >= 0
+        && request.resource.data.originalPricePkr >= request.resource.data.pricePkr
+        && request.resource.data.pickupStart < request.resource.data.pickupEnd
+        && request.resource.data.pickupEnd > request.time
+        && request.resource.data.closed == false
+        && request.resource.data.createdAt == request.time;
+      allow update: if role('shop') && resource.data.shopId == request.auth.uid
+        && resource.data.closed == false
+        && request.resource.data.closed == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed']);
+      allow delete: if false;
+    }
+
+    match /slots/{slotId} {
+      allow read: if signedIn() && (
+        resource.data.status == 'available' ||
+        resource.data.claimantUid == request.auth.uid ||
+        resource.data.shopId == request.auth.uid
+      );
+      allow create: if role('shop')
+        && request.resource.data.shopId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/bags/$(request.resource.data.bagId)).data.shopId == request.auth.uid
+        && request.resource.data.mode == 'paid'
+        && request.resource.data.status == 'available'
+        && request.resource.data.claimantUid == null
+        && request.resource.data.pickupToken == null
+        && request.resource.data.claimedAt == null
+        && request.resource.data.collectedAt == null;
+      allow update: if (
+        (resource.data.status == 'available'
+          && resource.data.mode == 'paid'
+          && role('customer')
+          && openBag(resource.data.bagId)
+          && request.resource.data.status == 'reserved'
+          && request.resource.data.claimantUid == request.auth.uid
+          && request.resource.data.pickupToken is string
+          && request.resource.data.pickupToken.size() == 32
+          && request.resource.data.claimedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimantUid', 'pickupToken', 'claimedAt']))
+        || (resource.data.status == 'available'
+          && resource.data.mode == 'free'
+          && approvedCharity()
+          && openBag(resource.data.bagId)
+          && request.resource.data.status == 'reserved'
+          && request.resource.data.claimantUid == request.auth.uid
+          && request.resource.data.pickupToken is string
+          && request.resource.data.pickupToken.size() == 32
+          && request.resource.data.claimedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimantUid', 'pickupToken', 'claimedAt']))
+        || (role('shop')
+          && resource.data.shopId == request.auth.uid
+          && resource.data.status == 'available'
+          && resource.data.mode == 'paid'
+          && openBag(resource.data.bagId)
+          && request.resource.data.mode == 'free'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mode']))
+        || (role('shop')
+          && resource.data.shopId == request.auth.uid
+          && resource.data.status == 'reserved'
+          && request.resource.data.status == 'collected'
+          && request.resource.data.collectedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'collectedAt']))
+      );
+      allow delete: if false;
+    }
+  }
+}
