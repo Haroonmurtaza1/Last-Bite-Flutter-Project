@@ -14,7 +14,7 @@ Flutter 3.50 / Dart 3.14, Android first. Riverpod supplies services. Widgets mus
 Each slot is one bag and is the source of truth for availability, claims and pickups. `quantity` is the original count. Prices are integer PKR. The services in `lib/features` implement mutations:
 
 - `OfferService.create` validates a draft and batch-creates the bag and its paid slots; `close` closes it.
-- `ClaimService.reserve` and `claimDonation` find an available slot, re-read it in a transaction and claim it with a secure token. Contention can fail safely; the UI should refresh.
+- `ClaimService.reserve` / `reserveMultiple` and `claimDonation` / `claimDonations` find available slots, re-read them in one atomic transaction, and claim them with secure per-slot tokens (with `clampClaimQuantity` enforcing `1..available`, capped at 50). Contention can fail safely; the UI should refresh.
 - `DonationService.convert` re-reads all selected slots in one transaction and converts available paid slots only. If one changed, nothing converts.
 - `PickupService.confirm` parses `lastbite:<bagId>:<slotId>:<token>`, checks shop ownership and current state, and marks it collected once.
 - `ShopService.saveProfile` creates or updates a shop profile.

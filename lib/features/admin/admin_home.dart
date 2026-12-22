@@ -532,40 +532,45 @@ class _AdminShopsTabState extends ConsumerState<_AdminShopsTab> {
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () => _toggleShop(
-                                shopId: doc.id,
-                                shopName: name,
-                                currentlyDisabled: isDisabled,
-                              ),
-                        style: isDisabled
-                            ? null
-                            : OutlinedButton.styleFrom(
-                                foregroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.error,
-                                side: BorderSide(
-                                  color: Theme.of(context).colorScheme.error,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isDisabled ? 'Shop disabled' : 'Shop enabled',
+                                  style: Theme.of(context).textTheme.titleSmall,
                                 ),
-                              ),
-                        icon: busy
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                                Text(
+                                  isDisabled
+                                      ? 'Hidden from customers'
+                                      : 'Visible to customers',
+                                  style: Theme.of(context).textTheme.bodySmall,
                                 ),
-                              )
-                            : Icon(
-                                isDisabled
-                                    ? Icons.check_circle_outline
-                                    : Icons.block_outlined,
-                              ),
-                        label: Text(
-                          isDisabled ? 'Enable shop' : 'Disable shop',
-                        ),
+                              ],
+                            ),
+                          ),
+                          if (busy) ...[
+                            const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Switch.adaptive(
+                            value: !isDisabled,
+                            activeTrackColor: LastBiteColors.indigo,
+                            onChanged: busy
+                                ? null
+                                : (_) => _toggleShop(
+                                    shopId: doc.id,
+                                    shopName: name,
+                                    currentlyDisabled: isDisabled,
+                                  ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

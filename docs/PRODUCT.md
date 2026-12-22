@@ -16,7 +16,7 @@ Auth and role waiting screens already have a basic shell. Admin accounts are pro
 ## Workflow rules
 
 1. A shop enters name, hours, city and location, then posts a required bag photo, free-text food category, optional bag details (what is included in the bag), original value, cash price, quantity (1–50) and future pickup window. One stock slot is created per physical bag.
-2. Customer reservation requires internet. The QR appears only after a successful transaction. If stock changes, refresh and choose another available bag.
+2. Customer reservation requires internet. Customers can choose a quantity clamped to the live available stock and claim multiple bags atomically in one transaction. One QR code is issued per bag slot only after the transaction succeeds. If stock changes, refresh and adjust quantity.
 3. Shop pickup requires internet. The shop scans the exact QR and confirms a reserved slot once. Cash changes hands at the shop; confirmed customer pickups are used for the income estimate.
 4. Donation converts only available paid slots into free slots. Existing customer claims remain paid.
 5. An approved charity claims a free slot online and follows the same pickup process.

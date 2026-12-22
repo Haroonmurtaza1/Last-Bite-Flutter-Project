@@ -75,6 +75,9 @@ firestore-debug.log
 *credentials*.json
 google-credentials*.json
 
-# Draft proposals contain Office document metadata; publish the Markdown report instead.
+# Draft proposals and local viva preparation files (keep off public GitHub).
 /LastBite_Project_Proposal.docx
 /LastBite_Project_Proposal_Spark_Revised.docx
+/LastBite_Viva_Preparation_Subhan.docx
+/LastBite_Viva_Preparation_Haroon.docx
+/docs/VIVA_*.md

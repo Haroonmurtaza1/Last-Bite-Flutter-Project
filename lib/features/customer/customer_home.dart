@@ -13,6 +13,7 @@ import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/bag_image.dart';
 import '../../core/map_links.dart';
+import '../claims/claim_service.dart';
 import 'live_directions_map.dart';
 
 class CustomerHome extends StatelessWidget {
@@ -953,9 +954,10 @@ class _BagDetailState extends ConsumerState<_BagDetail> {
   bool busy = false;
   String? error;
   String? reminderNote;
-  PickupCode? code;
+  List<PickupCode> codes = const [];
+  int _selectedQuantity = 1;
 
-  Future<void> reserve() async {
+  Future<void> reserve(int quantity) async {
     final windowLabel =
         '${_time(context, widget.bag.pickupStart)}–${_time(context, widget.bag.pickupEnd)}';
     setState(() {
@@ -965,10 +967,10 @@ class _BagDetailState extends ConsumerState<_BagDetail> {
     });
     try {
       final service = ref.read(claimServiceProvider);
-      final result = widget.charity
-          ? await service.claimDonation(widget.bag.id)
-          : await service.reserve(widget.bag.id);
-      if (mounted) setState(() => code = result);
+      final results = widget.charity
+          ? await service.claimDonations(widget.bag.id, quantity)
+          : await service.reserveMultiple(widget.bag.id, quantity);
+      if (mounted) setState(() => codes = results);
 
       var shopName = 'Local shop';
       try {
@@ -980,12 +982,15 @@ class _BagDetailState extends ConsumerState<_BagDetail> {
       } catch (_) {
         // Use fallback shop name if cached/network read fails.
       }
+      final categoryLabel = results.length > 1
+          ? '${results.length}x ${widget.bag.category}'
+          : widget.bag.category;
       final note = await ref
           .read(reminderServiceProvider)
           .schedulePickupReminder(
-            slotId: result.slotId,
+            slotId: results.first.slotId,
             shopName: shopName,
-            category: widget.bag.category,
+            category: categoryLabel,
             pickupStart: widget.bag.pickupStart,
             pickupEnd: widget.bag.pickupEnd,
             windowLabel: windowLabel,
@@ -1060,14 +1065,38 @@ class _BagDetailState extends ConsumerState<_BagDetail> {
             'Pick up ${_time(context, widget.bag.pickupStart)}–${_time(context, widget.bag.pickupEnd)}',
           ),
           const SizedBox(height: 20),
-          if (code != null) ...[
-            const Text('Reserved. Show this QR code at the shop.'),
+          if (codes.isNotEmpty) ...[
+            Text(
+              codes.length == 1
+                  ? 'Reserved. Show this QR code at the shop.'
+                  : 'Reserved ${codes.length} bags. Show each QR code at the shop.',
+            ),
             if (reminderNote != null) ...[
               const SizedBox(height: 8),
               Text(reminderNote!, style: Theme.of(context).textTheme.bodySmall),
             ],
             const SizedBox(height: 16),
-            _PickupQr(code: code!),
+            for (var i = 0; i < codes.length; i++) ...[
+              if (i > 0) const SizedBox(height: 12),
+              if (codes.length > 1)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Text(
+                          'Bag ${i + 1} of ${codes.length}',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 10),
+                        _PickupQr(code: codes[i]),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                _PickupQr(code: codes[i]),
+            ],
           ] else
             StreamBuilder(
               stream: _availableSlots(
@@ -1084,19 +1113,106 @@ class _BagDetailState extends ConsumerState<_BagDetail> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 final count = slots.data!.docs.length;
+                final effectiveQty = clampClaimQuantity(
+                  _selectedQuantity,
+                  count,
+                );
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(count == 0 ? 'Sold out' : '$count bags available'),
+                    Text(
+                      count == 0
+                          ? 'Sold out'
+                          : '$count bag${count == 1 ? '' : 's'} available',
+                    ),
+                    if (count > 0) ...[
+                      const SizedBox(height: 12),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Quantity',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleSmall,
+                                    ),
+                                    Text(
+                                      'Up to $count available',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton.outlined(
+                                tooltip: 'Decrease quantity',
+                                onPressed: busy || effectiveQty <= 1
+                                    ? null
+                                    : () => setState(
+                                        () => _selectedQuantity =
+                                            effectiveQty - 1,
+                                      ),
+                                icon: const Icon(Icons.remove),
+                              ),
+                              SizedBox(
+                                width: 40,
+                                child: Text(
+                                  '$effectiveQty',
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                              ),
+                              IconButton.outlined(
+                                tooltip: 'Increase quantity',
+                                onPressed: busy || effectiveQty >= count
+                                    ? null
+                                    : () => setState(
+                                        () => _selectedQuantity =
+                                            effectiveQty + 1,
+                                      ),
+                                icon: const Icon(Icons.add),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     FilledButton(
-                      onPressed: busy || count == 0 ? null : reserve,
+                      onPressed: busy || effectiveQty == 0
+                          ? null
+                          : () => reserve(effectiveQty),
                       child: Text(
                         busy
                             ? 'Claiming…'
+                            : effectiveQty == 0
+                            ? 'Sold out'
                             : widget.charity
-                            ? 'Claim donation'
-                            : 'Reserve bag',
+                            ? (effectiveQty == 1
+                                  ? 'Claim 1 donation'
+                                  : 'Claim $effectiveQty donations')
+                            : (effectiveQty == 1
+                                  ? 'Reserve 1 bag · Rs ${widget.bag.price}'
+                                  : 'Reserve $effectiveQty bags · Rs ${widget.bag.price * effectiveQty}'),
                       ),
                     ),
                     if (count == 0)

@@ -1,71 +1,52 @@
 # LastBite Demo Walkthrough
 
-Concise end-to-end steps for the three-role Android demo on Firebase Spark (`lastbite-3d900`).
+End-to-end steps for the four-role Android demo on Firebase Spark (`lastbite-3d900`, rules deployed).
 
-## Pre-Demo Accounts and One-Emulator Flow
+## Pre-Demo Accounts
 
-Prepare three accounts via **Create an account** (**Account type**: `shop`, `customer`, `charity`) -> **Create account**.
+1. Create accounts in the app via **Create an account** (**Account type**: `Customer`, `Shop`, or `Charity`).
+2. Promote one account to **Admin** in Firebase Console → **Firestore Database → `users/{uid}`** by changing `role` to `"admin"`. (Public signup intentionally cannot create an admin account.)
 
-When running the entire demo on **one Android emulator** (instead of scanning across two devices with **Open camera scanner**):
+## 1. Shop Profile and Posting (Free-text Category + Bag Details)
 
-1. After claiming a bag as **Customer** or **Charity**, tap **Copy code for shop** under the QR code (`Pickup code copied` copies `lastbite:<bagId>:<slotId>:<token>`).
-2. If you are on **Bag details**, navigate back to the home screen, tap **Profile** (top-right person icon in the app bar), and tap **Sign out**.
-3. Sign in to the **Shop** account, tap **Scan QR** to open **Confirm pickup**, paste the code into **Pickup code**, and tap **Confirm code**.
-4. Submit the same **Pickup code** a second time with **Confirm code** to demonstrate duplicate-pickup rejection.
+1. Sign in as **Shop** (**Your shop**).
+2. Complete **Shop profile** (**Shop name**, **Address**, **Opening hours**, **City**, and drag the indigo OpenStreetMap pin via **Edit shop**). Verify via **View in Google Maps**.
+3. Tap **Post bags**:
+   - Capture or pick a bag photo (compressed JPEG `<= 160 KiB`).
+   - Type a **Food category** (e.g., `Bakery`, `Fast Food`, or `Desi Meals`).
+   - Fill **What is included in the bag?** (e.g., `2 croissants, 1 bread loaf, 3 brownies`).
+   - Enter **Original value (Rs)**, **Cash price (Rs)**, **Number of bags (1–50)** (e.g., `5`), and future **Pickup starts** / **Pickup ends**.
+   - Tap **Post offer**.
+4. Confirm **Offers** shows `Open` and `5 for sale · 0 free · 0 reserved · 0 collected` with the bag details shown.
 
-## 1. Shop Profile and Offer
+## 2. Customer Discovery, Live Map & Multi-Bag Claim
 
-1. Sign in as the **Shop** account (**Your shop**).
-2. On first sign-in (or via **Edit shop**), complete **Shop profile** (**Shop name**, **Address**, **Opening hours**, and **Use current location** or manual **Latitude** / **Longitude**) and tap **Save shop**.
-3. Tap **Post bags**, choose **Food category** (`Bakery`, `Meals`, or `Sweets`), enter **Original value (Rs)**, **Cash price (Rs)**, **Number of bags (1–50)** (for example, `5`), set **Pickup starts** / **Pickup ends** in the future, and tap **Post offer**.
-4. Under the **Offers** tab (next to **Dashboard**), confirm the new offer card shows `Open` and `5 for sale · 0 free · 0 reserved · 0 collected`.
-5. On one emulator, tap **Profile** -> **Sign out**.
+1. Sign in as **Customer** (**Find food**). Notice only offers from active shops in your city appear, with dynamic category filter chips.
+2. Open an offer (**View bag**) to show the photo, **"What's included"** lilac box, **Live map**, and **Get directions**.
+3. Tap **Live map** to show your live blue GPS dot, the free OSRM driving route line + distance/ETA (or straight-line fallback if offline), and the **Google Maps** button.
+4. Use the `−  1  +` **Quantity** selector (notice it stops at live `availableCount`). Select e.g. `2` bags and tap **Reserve 2 bags · Rs ...**.
+5. Confirm **Bag 1 of 2** and **Bag 2 of 2** QR cards appear after the atomic transaction succeeds. Each QR also appears in **My pickups**.
 
-## 2. Customer Reservation and QR
+## 3. Shop Pickup Confirmation & Duplicate Rejection
 
-1. Sign in as the **Customer** account (**Find food**), which shows the **Available** and **My pickups** tabs.
-2. In **Available** (**List** or **Map** view), find the posted offer and tap **View bag** to open **Bag details**.
-3. Confirm availability (`5 bags available`) and tap **Reserve bag**.
-4. Confirm the QR code appears immediately on **Bag details** (`Reserved. Show this QR code at the shop.`) along with **Copy code for shop**.
-5. Navigate back and open the **My pickups** tab: confirm the reservation card shows **Ready for pickup** with the QR code and **Copy code for shop** displayed inline.
-6. For a one-emulator demo, tap **Copy code for shop**, then tap **Profile** -> **Sign out**.
-
-## 3. Shop Pickup Confirmation
-
-1. Sign in as the **Shop** account and tap **Scan QR** to open **Confirm pickup**.
-2. **One-emulator flow:** paste the copied code into **Pickup code** and tap **Confirm code** (on two physical devices, tap **Open camera scanner** and scan the customer's QR).
-3. Confirm the message `Pickup confirmed. This code cannot be used again.` appears.
-4. Go back to **Your shop**:
-   - Under **Offers**, confirm live counts update (for example, `4 for sale · 0 free · 0 reserved · 1 collected`).
-   - Open the **Dashboard** tab and confirm **Collected sales** shows `1` (with **Estimated cash income** and **Recent pickups** updated).
+1. Sign in as **Shop**, tap **Scan QR**, and scan (or paste the copied code for) **Bag 1 of 2**.
+2. Confirm `Pickup confirmed. This code cannot be used again.` and verify **Dashboard** increments **Collected sales** and estimated cash income.
+3. Submit the exact same code a second time to verify duplicate rejection (`This code is invalid or has already been used.`).
 
 ## 4. Manual Donation Conversion
 
-1. Still signed in as **Shop**, open the **Offers** tab and locate the open offer with unreserved paid bags (`for sale`).
-2. Tap **Donate available bags** to open the **Donate bags** dialog (`<N> unreserved paid bags available.`).
-3. Enter the quantity in **How many?** (for example, `2`) and tap **Convert to free**.
-4. Confirm the offer card counts update immediately to show those slots as `free` instead of `for sale` (for example, `2 for sale · 2 free`), while any uncollected customer reservations remain paid.
-5. On one emulator, tap **Profile** -> **Sign out**.
+1. On **Shop → Offers**, tap **Donate available bags**, enter e.g. `2`, and tap **Convert to free**.
+2. Confirm remaining paid slots convert to `free` while uncollected customer reservations remain `paid`.
 
-## 5. Firestore Console Charity Approval
+## 5. Charity Document Upload & Admin Portal Review
 
-1. Sign in (or register) as the **Charity** account.
-2. Before approval, the app shows **Approval pending** (`Your charity account is waiting for approval. Ask the project admin to approve it. This screen updates automatically.`). There is no in-app verification request or separate `charities` collection.
-3. In **Firebase Console** -> **Firestore Database**, open the `users` collection and select `users/{uid}` for the charity user (match the email/UID from **Firebase Console** -> **Authentication** if needed).
-4. Update `charityApproved` from `false` to `true` and save.
-5. Return to the app: the live profile stream updates automatically to **Charity donations** with the **Available** and **My pickups** tabs.
+1. Sign in as **Charity** (unapproved). Show the verification upload screen: enter a title (e.g. `NGO Registration Certificate`), capture/pick a photo, and tap **Submit document**.
+2. Sign in as **Admin** (**Admin portal**).
+   - Open **Charities** → tap **Review** on the charity → pinch-to-zoom the uploaded document → add an optional review note → tap **Approve charity** (or test **Reject** to verify the rejection note appears on the charity screen).
+3. Return to **Charity**: the screen unlocks **Charity donations** automatically. Claim 1 or more free donations using the same quantity selector & QR flow, then confirm pickup as **Shop** and verify **Collected donations** updates on the **Dashboard**.
 
-## 6. Charity Claim and Pickup
+## 6. Admin Shop Disable/Enable Toggle
 
-1. On the approved **Charity** account (**Charity donations**), stay on the **Available** tab, find the `Free donation` offer, and tap **View bag**.
-2. On **Bag details**, tap **Claim donation**.
-3. Confirm the pickup QR code and **Copy code for shop** appear immediately on **Bag details**, and also appear inline under the **My pickups** tab (**Ready for pickup**).
-4. **One-emulator flow:** tap **Copy code for shop**, tap **Profile** -> **Sign out**, and sign in as the **Shop** account.
-5. On **Your shop**, tap **Scan QR** -> **Confirm pickup**, paste the charity code into **Pickup code**, and tap **Confirm code** (or scan with **Open camera scanner** on two devices).
-6. Confirm `Pickup confirmed. This code cannot be used again.` appears, then open **Dashboard** and verify **Collected donations** increments to `1` (with `Donation` listed under **Recent pickups**).
-
-## 7. Repeated Scan Rejection
-
-1. While still on **Confirm pickup** as **Shop** (or by tapping **Scan QR** again and pasting the already-collected customer or charity code into **Pickup code**), tap **Confirm code** a second time.
-2. Confirm the pickup is rejected with `This code is invalid or has already been used.`
-3. Check **Offers** and **Dashboard** to confirm no duplicate sale or donation was recorded.
+1. On **Admin portal → Shops**, toggle a shop's `Switch.adaptive` **OFF** and confirm the dialog.
+2. Verify the shop shows the red **Disabled** chip and warning banner (with **Post bags** disabled) and its offers disappear from customer/charity lists.
+3. Toggle the switch back **ON** to restore the shop immediately.

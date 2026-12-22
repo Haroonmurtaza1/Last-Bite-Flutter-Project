@@ -1,30 +1,33 @@
 # LastBite
 
-LastBite is an Android-first Flutter course app for discounted end-of-day food bags and shop-led charity donations. Read [the product specification](docs/PRODUCT.md) for the demo workflow.
+LastBite is an Android-first Flutter course app for discounted end-of-day food bags, shop-led charity donations, and in-app admin moderation—built on the **Firebase Spark (no-cost)** plan (`lastbite-3d900`).
+
+## Main Features
+
+- **Customer:** City-filtered offer list (hiding disabled shops), dynamic category chips, bag photos & **"What's included"** details, favourites, live GPS distances (`Geolocator.getPositionStream()`), in-app OpenStreetMap + free OSRM route preview (plus external Google Maps turn-by-turn directions), clamped multi-bag quantity selector (`1..available`) with atomic transactions, per-bag QR cards, pickup history, and local pickup reminders.
+- **Shop:** Profile with draggable OpenStreetMap pin, required compressed JPEG photo (`<= 160 KiB`), free-text food category & bag details, live slot counts, manual donation conversion, camera/manual QR scanner with duplicate rejection, collected-slot dashboard, and disabled-shop warning banner.
+- **Charity:** Upload compressed JPEG verification document (`charityDocuments/{uid}`), view pending/rejected status & admin notes, auto-unlock free donations upon admin approval, and use the same multi-bag claim-and-QR pickup flow.
+- **Admin Portal:** Review uploaded charity documents (pinch-to-zoom preview, approve/reject with optional note) and enable/disable any shop using a `Switch.adaptive` toggle.
+- **Design & Branding:** SocialBrief-inspired Indigo/Paper/Ink/Lilac/Coral palette (light & dark themes), styled dropdowns/dialogs, and a custom electric-indigo Android launcher icon.
 
 ## Run
 
-1. Install Flutter 3.50 or a compatible stable version plus Android SDK API 37 and Android SDK Command-line Tools; run `flutter doctor` and confirm **No issues found**.
+1. Install Flutter (stable) plus Android SDK and run `flutter doctor`.
 2. Run `flutter pub get`.
-3. Review [Firebase setup](docs/FIREBASE_SETUP.md) before connecting to a live project. The checked-in Android Firebase files are public client configuration. The repository does not deploy rules automatically.
-4. Run `flutter run` on an Android device or emulator.
+3. Live Firestore rules & indexes are deployed to `lastbite-3d900` via `.\node_modules\.bin\firebase.cmd deploy --project lastbite-3d900 --only firestore`.
+4. Run `flutter run` on an Android device or emulator (or download the APK from GitHub Releases).
+5. Run `flutter analyze` and `flutter test` to verify locally (14 unit tests currently passing). For emulator rules tests, run `npm ci && npm run test:rules`.
 
-The Android app is configured for Firebase project `lastbite-3d900`. Service account credentials are not part of the app. If Firebase initialization fails, the app displays a setup screen. For a safe local demo, use the [run manual](docs/TEAM_RUN_MANUAL.md) and the Auth and Firestore emulators. See [Testing](docs/TESTING.md) and [Demo walkthrough](docs/DEMO_WALKTHROUGH.md) for the three-role flow.
+## Documentation
 
-Run `npm ci && npm run test:rules` to verify Firestore rules locally with the emulator. The three-role UI and theme tokens are implemented, and the Android debug APK builds and launches on the Android emulator. Final verification remains pending manual execution of the three-role demo and live device checks in `docs/TASKS.md` (task 6).
-
-The customer offer screen now uses a city-filtered list. New offers require a compressed bag photo; shop location uses a draggable OpenStreetMap pin and external Google Maps links for directions. The local Firebase emulators can be seeded with five demo accounts and two illustrated photo offers. See `docs/TEAM_RUN_MANUAL.md` for exact steps. The bundled demo images are AI-generated illustrations and do not depict real shops or exact bag contents.
-
-For the two-member presentation, see `docs/TEAM_WORK_SPLIT.md`, `docs/VIVA_SUBHAN.md`, and `docs/VIVA_HAROON.md`. These assign presentation and remaining verification ownership; they do not assert who originally authored the existing code.
+- [Product specification](docs/PRODUCT.md)
+- [Architecture & data contract](docs/ARCHITECTURE.md)
+- [Visual design system](docs/DESIGN.md)
+- [Testing guide](docs/TESTING.md)
+- [Demo walkthrough](docs/DEMO_WALKTHROUGH.md)
+- [Project report](docs/PROJECT_REPORT.md)
+- [Team work split](docs/TEAM_WORK_SPLIT.md)
 
 ## Public repository safety
 
-The Firebase Android API key and app ID in this repository identify the client; they are not service-account credentials. The live project's owner should restrict that key to the Firebase APIs and Android app, review Firestore rules, and monitor usage before distributing a live build. Do not commit service-account JSON, signing keys, `.env` files, local Android paths, emulator exports, or real user data. The local demo seed requires a password you choose at run time. See [security guidance](SECURITY.md) and the [GitHub release checklist](docs/GITHUB_RELEASE_CHECKLIST.md).
-
-## OpenCode handoff
-
-Give OpenCode this prompt with the folder open:
-
-> Read `AGENTS.md`, then `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN.md`, `docs/FIREBASE_SETUP.md`, `docs/TASKS.md` and `docs/TESTING.md`. Implement the unchecked OpenCode tasks in `docs/TASKS.md` in order. Keep the existing Firestore schema, rules and core services. Run `flutter analyze`, `flutter test` and `npm run test:rules` after relevant changes. Report completed tasks, test results and blockers. Do not claim a complete app until the Android three-role demo passes.
-
-The original and Spark-revised proposals remain in this workspace for reference. The Markdown specifications are the implementation source of truth.
+The Firebase Android API key and app ID in this repository identify the client; they are not service-account credentials. Do not commit service-account JSON, signing keys, `.env` files, local Android paths, emulator exports, or `.docx` documents.

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:lastbite/core/models.dart';
 import 'package:lastbite/core/map_links.dart';
 import 'package:lastbite/core/route_service.dart';
+import 'package:lastbite/features/claims/claim_service.dart';
 import 'package:lastbite/features/customer/customer_home.dart';
 import 'package:lastbite/features/reminders/reminder_service.dart';
 import 'package:lastbite/features/shops/shop_home.dart';
@@ -302,5 +303,15 @@ void main() {
       ).validate(),
       returnsNormally,
     );
+  });
+
+  test('clampClaimQuantity keeps quantity strictly within available stock', () {
+    expect(clampClaimQuantity(1, 0), 0);
+    expect(clampClaimQuantity(5, 0), 0);
+    expect(clampClaimQuantity(0, 4), 1);
+    expect(clampClaimQuantity(-2, 4), 1);
+    expect(clampClaimQuantity(3, 4), 3);
+    expect(clampClaimQuantity(8, 4), 4);
+    expect(clampClaimQuantity(60, 75), 50);
   });
 }

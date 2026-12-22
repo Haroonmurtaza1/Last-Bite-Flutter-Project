@@ -6,21 +6,43 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/app_error.dart';
 import '../../core/models.dart';
 
+int clampClaimQuantity(int requested, int available) {
+  if (available <= 0) return 0;
+  final maxAllowed = available > 50 ? 50 : available;
+  if (requested < 1) return 1;
+  if (requested > maxAllowed) return maxAllowed;
+  return requested;
+}
+
 class ClaimService {
   ClaimService(this.auth, this.db);
   final FirebaseAuth auth;
   final FirebaseFirestore db;
 
-  Future<PickupCode> reserve(String bagId) =>
-      _claim(bagId, 'paid', UserRole.customer);
-  Future<PickupCode> claimDonation(String bagId) =>
-      _claim(bagId, 'free', UserRole.charity);
+  Future<PickupCode> reserve(String bagId) async =>
+      (await reserveMultiple(bagId, 1)).first;
 
-  Future<PickupCode> _claim(
+  Future<PickupCode> claimDonation(String bagId) async =>
+      (await claimDonations(bagId, 1)).first;
+
+  Future<List<PickupCode>> reserveMultiple(String bagId, int quantity) =>
+      _claimMany(bagId, 'paid', UserRole.customer, quantity);
+
+  Future<List<PickupCode>> claimDonations(String bagId, int quantity) =>
+      _claimMany(bagId, 'free', UserRole.charity, quantity);
+
+  Future<List<PickupCode>> _claimMany(
     String bagId,
     String mode,
     UserRole requiredRole,
+    int quantity,
   ) async {
+    if (quantity < 1) {
+      throw const AppError('Choose at least 1 bag.');
+    }
+    if (quantity > 50) {
+      throw const AppError('You can claim at most 50 bags at once.');
+    }
     final uid = auth.currentUser?.uid;
     if (uid == null) throw const AppError('Sign in to claim a bag.');
     final user = await db
@@ -47,40 +69,70 @@ class ClaimService {
         .where('bagId', isEqualTo: bagId)
         .where('mode', isEqualTo: mode)
         .where('status', isEqualTo: 'available')
-        .limit(10)
+        .limit(quantity + 10)
         .get(const GetOptions(source: Source.server));
-    if (candidates.docs.isEmpty) {
-      throw const AppError(
-        'All bags have been claimed. Refresh to see other offers.',
+    if (candidates.docs.length < quantity) {
+      if (candidates.docs.isEmpty) {
+        throw const AppError(
+          'All bags have been claimed. Refresh to see other offers.',
+        );
+      }
+      final left = candidates.docs.length;
+      throw AppError(
+        'Only $left bag${left == 1 ? '' : 's'} left. Lower the quantity and try again.',
       );
     }
 
-    for (final candidate in candidates.docs) {
-      final token = _newToken();
+    final pool = List<QueryDocumentSnapshot<Map<String, dynamic>>>.from(
+      candidates.docs,
+    );
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (pool.length < quantity) break;
+      final selected = pool.take(quantity).toList();
+      final tokens = List<String>.generate(quantity, (_) => _newToken());
+      final unavailableIds = <String>{};
       try {
         await db.runTransaction((transaction) async {
+          unavailableIds.clear();
           final currentBag = await transaction.get(
             db.collection('bags').doc(bagId),
           );
-          final slot = await transaction.get(candidate.reference);
-          final current = slot.data();
-          if (currentBag.data()?['closed'] == true ||
-              !(currentBag.data()?['pickupEnd'] as Timestamp).toDate().isAfter(
+          final bagData = currentBag.data();
+          if (bagData == null ||
+              bagData['closed'] == true ||
+              !(bagData['pickupEnd'] as Timestamp).toDate().isAfter(
                 DateTime.now(),
-              ) ||
-              current?['status'] != 'available' ||
-              current?['mode'] != mode) {
-            throw const AppError('This bag was just claimed.');
+              )) {
+            throw const AppError('This offer is no longer available.');
           }
-          transaction.update(candidate.reference, {
-            'status': 'reserved',
-            'claimantUid': uid,
-            'pickupToken': token,
-            'claimedAt': FieldValue.serverTimestamp(),
-          });
+          final snaps = <DocumentSnapshot<Map<String, dynamic>>>[];
+          for (final candidate in selected) {
+            snaps.add(await transaction.get(candidate.reference));
+          }
+          for (final snap in snaps) {
+            final current = snap.data();
+            if (current?['status'] != 'available' || current?['mode'] != mode) {
+              unavailableIds.add(snap.id);
+            }
+          }
+          if (unavailableIds.isNotEmpty) {
+            throw const _SlotsContended();
+          }
+          for (var i = 0; i < selected.length; i++) {
+            transaction.update(selected[i].reference, {
+              'status': 'reserved',
+              'claimantUid': uid,
+              'pickupToken': tokens[i],
+              'claimedAt': FieldValue.serverTimestamp(),
+            });
+          }
         });
-        return PickupCode(bagId: bagId, slotId: candidate.id, token: token);
-      } on AppError {
+        return [
+          for (var i = 0; i < selected.length; i++)
+            PickupCode(bagId: bagId, slotId: selected[i].id, token: tokens[i]),
+        ];
+      } on _SlotsContended {
+        pool.removeWhere((doc) => unavailableIds.contains(doc.id));
         continue;
       } on FirebaseException catch (error) {
         if (error.code == 'aborted') continue;
@@ -88,7 +140,7 @@ class ClaimService {
       }
     }
     throw const AppError(
-      'The remaining bags were just claimed. Refresh and try again.',
+      'Not enough bags left. Refresh and choose a smaller quantity.',
     );
   }
 
@@ -99,4 +151,8 @@ class ClaimService {
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
   }
+}
+
+class _SlotsContended implements Exception {
+  const _SlotsContended();
 }
