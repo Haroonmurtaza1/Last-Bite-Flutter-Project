@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/admin/admin_service.dart';
 import '../features/auth/auth_service.dart';
 import '../features/bags/offer_service.dart';
 import '../features/claims/claim_service.dart';
@@ -30,4 +31,7 @@ final pickupServiceProvider = Provider<PickupService>(
 );
 final reminderServiceProvider = Provider<ReminderService>(
   (ref) => ReminderService(),
+);
+final adminServiceProvider = Provider<AdminService>(
+  (ref) => AdminService(FirebaseAuth.instance, FirebaseFirestore.instance),
 );

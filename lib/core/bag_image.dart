@@ -53,7 +53,15 @@ class BagImage extends StatelessWidget {
             color: Theme.of(context).colorScheme.primary,
           ),
           const SizedBox(height: 6),
-          Text('${category[0].toUpperCase()}${category.substring(1)} bag'),
+          Text(
+            () {
+              final clean = category.trim();
+              final label = clean.isEmpty
+                  ? 'Food'
+                  : '${clean[0].toUpperCase()}${clean.substring(1)}';
+              return '$label bag';
+            }(),
+          ),
         ],
       ),
     ),

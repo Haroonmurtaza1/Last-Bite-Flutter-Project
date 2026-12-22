@@ -5,12 +5,17 @@ service cloud.firestore {
     function self(uid) { return signedIn() && request.auth.uid == uid; }
     function user() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function role(value) { return signedIn() && user().role == value; }
+    function isAdmin() { return role('admin'); }
     function approvedCharity() { return role('charity') && user().charityApproved == true; }
+    function activeShop(shopId) {
+      return exists(/databases/$(database)/documents/shops/$(shopId))
+        && get(/databases/$(database)/documents/shops/$(shopId)).data.get('disabled', false) != true;
+    }
     function bag(id) { return get(/databases/$(database)/documents/bags/$(id)).data; }
     function openBag(id) { return bag(id).closed == false && bag(id).pickupEnd > request.time; }
 
     match /users/{uid} {
-      allow read: if self(uid);
+      allow read: if self(uid) || isAdmin();
       allow create: if self(uid)
         && request.resource.data.uid == uid
         && request.resource.data.role in ['customer', 'shop', 'charity']
@@ -18,12 +23,35 @@ service cloud.firestore {
         && request.resource.data.favouriteShopIds is list
         && request.resource.data.city is string
         && request.resource.data.createdAt == request.time;
-      allow update: if self(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'favouriteShopIds', 'city'])
-        && request.resource.data.displayName is string
-        && request.resource.data.city is string
-        && request.resource.data.favouriteShopIds is list
-        && request.resource.data.favouriteShopIds.size() <= 100;
+      allow update: if (self(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'favouriteShopIds', 'city'])
+          && request.resource.data.displayName is string
+          && request.resource.data.city is string
+          && request.resource.data.get('favouriteShopIds', []) is list
+          && request.resource.data.get('favouriteShopIds', []).size() <= 100)
+        || (isAdmin()
+          && resource.data.role == 'charity'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['charityApproved', 'charityReviewStatus', 'charityReviewNote'])
+          && request.resource.data.charityApproved is bool
+          && request.resource.data.charityReviewStatus in ['pending', 'approved', 'rejected']
+          && request.resource.data.charityReviewNote is string
+          && request.resource.data.charityReviewNote.size() <= 300);
+      allow delete: if false;
+    }
+
+    match /charityDocuments/{uid} {
+      allow read: if self(uid) || isAdmin();
+      allow create, update: if self(uid)
+        && role('charity')
+        && request.resource.data.uid == uid
+        && request.resource.data.documentTitle is string
+        && request.resource.data.documentTitle.size() > 0
+        && request.resource.data.documentTitle.size() <= 120
+        && request.resource.data.mimeType == 'image/jpeg'
+        && request.resource.data.bytes is bytes
+        && request.resource.data.bytes.size() > 0
+        && request.resource.data.bytes.size() <= 163840
+        && request.resource.data.submittedAt == request.time;
       allow delete: if false;
     }
 
@@ -35,10 +63,15 @@ service cloud.firestore {
         && request.resource.data.city is string
         && request.resource.data.lat is number
         && request.resource.data.lng is number
+        && request.resource.data.get('disabled', false) == false
         && request.resource.data.createdAt == request.time;
-      allow update: if self(shopId) && role('shop')
-        && request.resource.data.ownerUid == resource.data.ownerUid
-        && request.resource.data.createdAt == resource.data.createdAt;
+      allow update: if (self(shopId) && role('shop')
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.get('disabled', false) == resource.data.get('disabled', false))
+        || (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['disabled'])
+          && request.resource.data.disabled is bool);
       allow delete: if false;
     }
 
@@ -60,9 +93,13 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if role('shop')
         && request.resource.data.shopId == request.auth.uid
-        && exists(/databases/$(database)/documents/shops/$(request.auth.uid))
+        && activeShop(request.auth.uid)
         && getAfter(/databases/$(database)/documents/bagImages/$(bagId)).data.shopId == request.auth.uid
-        && request.resource.data.category in ['bakery', 'meals', 'sweets']
+        && request.resource.data.category is string
+        && request.resource.data.category.size() >= 1
+        && request.resource.data.category.size() <= 40
+        && request.resource.data.get('details', '') is string
+        && request.resource.data.get('details', '').size() <= 300
         && request.resource.data.quantity is int
         && request.resource.data.quantity >= 1
         && request.resource.data.quantity <= 50
@@ -99,6 +136,7 @@ service cloud.firestore {
         (resource.data.status == 'available'
           && resource.data.mode == 'paid'
           && role('customer')
+          && activeShop(resource.data.shopId)
           && openBag(resource.data.bagId)
           && request.resource.data.status == 'reserved'
           && request.resource.data.claimantUid == request.auth.uid
@@ -109,6 +147,7 @@ service cloud.firestore {
         || (resource.data.status == 'available'
           && resource.data.mode == 'free'
           && approvedCharity()
+          && activeShop(resource.data.shopId)
           && openBag(resource.data.bagId)
           && request.resource.data.status == 'reserved'
           && request.resource.data.claimantUid == request.auth.uid

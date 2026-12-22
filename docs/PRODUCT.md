@@ -8,13 +8,14 @@ A shop posts discounted end-of-day food bags. A customer reserves one online and
 | --- | --- | --- |
 | Customer | Nearby offers, offer detail, my pickups, favourites, profile | Filter, reserve, show QR, view history |
 | Shop | Shop profile, offers, new offer, offer detail, scanner, dashboard | Post, view stock, donate available bags, confirm pickup |
-| Charity | Donation offers, offer detail, my pickups, profile | Claim free bag, show QR, view history |
+| Charity | Donation offers, verification upload, offer detail, my pickups, profile | Upload document, claim free bag, show QR, view history |
+| Admin | Admin portal (Charities & Shops tabs), charity review detail | Review uploaded charity documents, approve/reject charities, disable/enable shops |
 
-Auth and role waiting screens already have a basic shell. The admin approves a charity by setting `charityApproved: true` in its `users/{uid}` document using the Firebase console. Until then, the charity sees a waiting screen and cannot claim.
+Auth and role waiting screens already have a basic shell. Admin accounts are promoted manually by setting `role: "admin"` on `users/{uid}` in the Firebase console (public signup cannot create an admin account). Charities upload a compressed JPEG verification document (at most 160 KiB, stored in `charityDocuments/{uid}` for the Spark plan); admins review it in the in-app Admin portal and approve or reject with an optional note. Until approved, the charity sees the verification screen and cannot claim. Admins can also disable any shop, hiding its offers and blocking new posts and claims.
 
 ## Workflow rules
 
-1. A shop enters name, hours, city and location, then posts a required bag photo, category, original value, cash price, quantity (1–50) and future pickup window. One stock slot is created per physical bag.
+1. A shop enters name, hours, city and location, then posts a required bag photo, free-text food category, optional bag details (what is included in the bag), original value, cash price, quantity (1–50) and future pickup window. One stock slot is created per physical bag.
 2. Customer reservation requires internet. The QR appears only after a successful transaction. If stock changes, refresh and choose another available bag.
 3. Shop pickup requires internet. The shop scans the exact QR and confirms a reserved slot once. Cash changes hands at the shop; confirmed customer pickups are used for the income estimate.
 4. Donation converts only available paid slots into free slots. Existing customer claims remain paid.
@@ -23,4 +24,4 @@ Auth and role waiting screens already have a basic shell. The admin approves a c
 
 Customers choose a city and see only offers from shops in that city in a list. GPS may suggest a city, update distances live, and order offers by distance when permitted; the list remains usable when permission is denied. Shops choose a location by dragging a pin on OpenStreetMap. Customers and charities can preview their live GPS location and a free OSRM road route on OpenStreetMap in the app, or open Google Maps externally for turn-by-turn directions. Bag photos are compressed JPEGs in Firestore for this Spark-plan demo; older offers show a category fallback. Distance is approximate straight-line distance in lists and road distance/ETA in the live map preview. Local reminders work only on the device where scheduled. Previously viewed content can be read from Firestore cache; claims and scans require internet.
 
-Out of scope: online payments, delivery, Cloud Storage, paid maps, automatic push alerts, server-timed donations, offline claims and an admin dashboard.
+Out of scope: online payments, delivery, Cloud Storage, paid maps, automatic push alerts, server-timed donations and offline claims.

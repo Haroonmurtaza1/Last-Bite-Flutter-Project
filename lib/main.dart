@@ -10,6 +10,8 @@ import 'core/models.dart';
 import 'core/providers.dart';
 import 'core/theme.dart';
 import 'firebase_options.dart';
+import 'features/admin/admin_home.dart';
+import 'features/admin/charity_verification_view.dart';
 import 'features/customer/customer_home.dart';
 import 'features/shops/shop_home.dart';
 
@@ -216,21 +218,53 @@ class _SignInScreenState extends ConsumerState<_SignInScreen> {
             shrinkWrap: true,
             padding: const EdgeInsets.all(24),
             children: [
-              Icon(
-                Icons.restaurant_outlined,
-                size: 58,
-                color: Theme.of(context).colorScheme.primary,
+              Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Image.asset(
+                    'assets/icon/app_icon.png',
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primary,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Icon(
+                        Icons.shopping_bag_outlined,
+                        size: 38,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                'LastBite',
+              const SizedBox(height: 14),
+              Text.rich(
+                TextSpan(
+                  text: 'LastBite',
+                  children: [
+                    TextSpan(
+                      text: '.',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.secondary,
+                      ),
+                    ),
+                  ],
+                ),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.displaySmall,
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Good food deserves a second chance.',
                 textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 24),
               if (registering) ...[
@@ -241,14 +275,56 @@ class _SignInScreenState extends ConsumerState<_SignInScreen> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<UserRole>(
                   initialValue: role,
+                  isExpanded: true,
+                  borderRadius: BorderRadius.circular(14),
+                  dropdownColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
+                  icon: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  style: Theme.of(context).textTheme.bodyLarge,
                   decoration: const InputDecoration(labelText: 'Account type'),
-                  items: UserRole.values
-                      .map(
-                        (value) => DropdownMenuItem(
+                  items: const [
+                    UserRole.customer,
+                    UserRole.shop,
+                    UserRole.charity,
+                  ]
+                      .map((value) {
+                        final (label, icon) = switch (value) {
+                          UserRole.customer => (
+                            'Customer',
+                            Icons.shopping_bag_outlined,
+                          ),
+                          UserRole.shop => (
+                            'Shop',
+                            Icons.storefront_outlined,
+                          ),
+                          UserRole.charity => (
+                            'Charity',
+                            Icons.volunteer_activism_outlined,
+                          ),
+                          UserRole.admin => (
+                            'Admin',
+                            Icons.admin_panel_settings_outlined,
+                          ),
+                        };
+                        return DropdownMenuItem(
                           value: value,
-                          child: Text(value.name),
-                        ),
-                      )
+                          child: Row(
+                            children: [
+                              Icon(
+                                icon,
+                                size: 20,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(label),
+                            ],
+                          ),
+                        );
+                      })
                       .toList(),
                   onChanged: (value) => setState(() => role = value ?? role),
                 ),
@@ -325,16 +401,13 @@ class _RoleHome extends ConsumerWidget {
     final title = switch (profile.role) {
       UserRole.customer => 'Find food',
       UserRole.shop => 'Your shop',
-      UserRole.charity => waiting ? 'Approval pending' : 'Charity donations',
-    };
-    final message = switch (profile.role) {
-      UserRole.customer => 'Find today’s extra food from shops in your city.',
-      UserRole.shop =>
-        'Post today’s extra food, manage donations and confirm pickups.',
       UserRole.charity =>
         waiting
-            ? 'Your charity account is waiting for approval. Ask the project admin to approve it. This screen updates automatically.'
-            : 'Find free bags to collect for your charity.',
+            ? (profile.charityReviewStatus == 'rejected'
+                  ? 'Verification rejected'
+                  : 'Approval pending')
+            : 'Charity donations',
+      UserRole.admin => 'Admin portal',
     };
     return Scaffold(
       appBar: AppBar(
@@ -381,48 +454,15 @@ class _RoleHome extends ConsumerWidget {
                   ),
                 ),
               )
+            : profile.role == UserRole.admin
+            ? const AdminHome()
             : profile.role == UserRole.customer
             ? const CustomerHome()
             : profile.role == UserRole.shop
             ? const ShopHome()
             : profile.role == UserRole.charity && profile.charityApproved
             ? const CustomerHome(charity: true)
-            : SafeArea(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            waiting
-                                ? Icons.hourglass_top
-                                : Icons.restaurant_outlined,
-                            size: 56,
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Hello, ${profile.displayName}',
-                            style: Theme.of(context).textTheme.headlineSmall,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(message, textAlign: TextAlign.center),
-                          if (waiting) ...[
-                            const SizedBox(height: 20),
-                            const Text(
-                              'You can edit your profile while you wait.',
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            : CharityVerificationView(profile: profile),
       ),
     );
   }

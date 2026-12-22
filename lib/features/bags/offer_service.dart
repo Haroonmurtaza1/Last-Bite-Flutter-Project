@@ -15,13 +15,17 @@ class OfferService {
     if (uid == null) throw const AppError('Sign in as a shop to post bags.');
     final shop = await db.collection('shops').doc(uid).get();
     if (!shop.exists) throw const AppError('Complete your shop profile first.');
+    if (shop.data()?['disabled'] == true) {
+      throw const AppError('Your shop is currently disabled by an admin.');
+    }
 
     final bag = db.collection('bags').doc();
     final batch = db.batch();
     final image = db.collection('bagImages').doc(bag.id);
     batch.set(bag, {
       'shopId': uid,
-      'category': draft.category,
+      'category': draft.category.trim(),
+      'details': draft.details.trim(),
       'originalPricePkr': draft.originalPricePkr,
       'pricePkr': draft.pricePkr,
       'quantity': draft.quantity,

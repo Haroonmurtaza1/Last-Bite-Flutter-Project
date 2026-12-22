@@ -24,6 +24,7 @@ beforeEach(async () => {
       ['shop1', 'shop', false], ['shop2', 'shop', false],
       ['customer1', 'customer', false], ['customer2', 'customer', false],
       ['charity1', 'charity', true], ['charity2', 'charity', false],
+      ['admin1', 'admin', false],
     ]) {
       await setDoc(doc(db, 'users', uid), { uid, displayName: uid, role, charityApproved: approved, favouriteShopIds: [], city: 'Lahore', createdAt: Timestamp.now() });
     }
@@ -212,4 +213,94 @@ test('owning shop can query its collected dashboard slots by shopId and status c
     collection(db('shop1'), 'slots'),
     where('status', '==', 'collected'),
   )));
+});
+
+test('charity uploads verification doc; only charity and admin can read; only admin approves', async () => {
+  const docPayload = {
+    uid: 'charity2',
+    documentTitle: 'NGO Registration',
+    mimeType: 'image/jpeg',
+    bytes: Bytes.fromUint8Array(new Uint8Array([255, 216, 255])),
+    submittedAt: serverTimestamp(),
+  };
+
+  await assertFails(setDoc(doc(db('customer1'), 'charityDocuments', 'charity2'), docPayload));
+  await assertSucceeds(setDoc(doc(db('charity2'), 'charityDocuments', 'charity2'), docPayload));
+  await assertSucceeds(getDoc(doc(db('charity2'), 'charityDocuments', 'charity2')));
+  await assertSucceeds(getDoc(doc(db('admin1'), 'charityDocuments', 'charity2')));
+  await assertFails(getDoc(doc(db('customer1'), 'charityDocuments', 'charity2')));
+
+  await assertFails(setDoc(doc(db('newadmin'), 'users', 'newadmin'), {
+    uid: 'newadmin', displayName: 'Fake Admin', role: 'admin',
+    charityApproved: false, favouriteShopIds: [], city: 'Lahore', createdAt: serverTimestamp(),
+  }));
+
+  await assertFails(updateDoc(doc(db('charity2'), 'users', 'charity2'), {
+    charityApproved: true, charityReviewStatus: 'approved', charityReviewNote: 'self',
+  }));
+  await assertSucceeds(updateDoc(doc(db('admin1'), 'users', 'charity2'), {
+    charityApproved: true, charityReviewStatus: 'approved', charityReviewNote: 'Verified cert',
+  }));
+  await assertSucceeds(updateDoc(doc(db('charity2'), 'slots', 'free1'), claimData('charity2')));
+});
+
+test('admin can disable shop; disabled shop cannot post or re-enable itself; claims blocked', async () => {
+  await assertFails(updateDoc(doc(db('customer1'), 'shops', 'shop1'), { disabled: true }));
+  await assertSucceeds(updateDoc(doc(db('admin1'), 'shops', 'shop1'), { disabled: true }));
+  await assertFails(updateDoc(doc(db('shop1'), 'shops', 'shop1'), { disabled: false }));
+
+  const client = db('shop1');
+  const batch = writeBatch(client);
+  batch.set(doc(client, 'bags', 'blocked-bag'), {
+    shopId: 'shop1', category: 'bakery', originalPricePkr: 500, pricePkr: 250,
+    quantity: 1, pickupStart: start, pickupEnd: future, closed: false,
+    createdAt: serverTimestamp(),
+  });
+  batch.set(doc(client, 'bagImages', 'blocked-bag'), {
+    bagId: 'blocked-bag', shopId: 'shop1', mimeType: 'image/jpeg',
+    bytes: Bytes.fromUint8Array(new Uint8Array([255, 216, 255])),
+    createdAt: serverTimestamp(),
+  });
+  await assertFails(batch.commit());
+
+  await assertFails(updateDoc(doc(db('customer1'), 'slots', 'paid1'), claimData('customer1')));
+  await assertSucceeds(updateDoc(doc(db('admin1'), 'shops', 'shop1'), { disabled: false }));
+  await assertSucceeds(updateDoc(doc(db('customer1'), 'slots', 'paid1'), claimData('customer1')));
+});
+
+test('shop can post custom category with bag details; invalid values rejected; legacy user profile can update', async () => {
+  const client = db('shop1');
+  const validBatch = writeBatch(client);
+  validBatch.set(doc(client, 'bags', 'custom-cat'), {
+    shopId: 'shop1', category: 'Fast Food', details: '2 burgers and 1 brownie',
+    originalPricePkr: 1000, pricePkr: 500, quantity: 2,
+    pickupStart: start, pickupEnd: future, closed: false, createdAt: serverTimestamp(),
+  });
+  validBatch.set(doc(client, 'bagImages', 'custom-cat'), {
+    bagId: 'custom-cat', shopId: 'shop1', mimeType: 'image/jpeg',
+    bytes: Bytes.fromUint8Array(new Uint8Array([255, 216, 255])), createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(validBatch.commit());
+
+  const badBatch = writeBatch(client);
+  badBatch.set(doc(client, 'bags', 'too-long'), {
+    shopId: 'shop1', category: 'Meals', details: 'x'.repeat(301),
+    originalPricePkr: 1000, pricePkr: 500, quantity: 1,
+    pickupStart: start, pickupEnd: future, closed: false, createdAt: serverTimestamp(),
+  });
+  badBatch.set(doc(client, 'bagImages', 'too-long'), {
+    bagId: 'too-long', shopId: 'shop1', mimeType: 'image/jpeg',
+    bytes: Bytes.fromUint8Array(new Uint8Array([255, 216, 255])), createdAt: serverTimestamp(),
+  });
+  await assertFails(badBatch.commit());
+
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'users', 'legacy1'), {
+      uid: 'legacy1', displayName: 'Legacy', role: 'customer',
+      charityApproved: false, city: 'Lahore', createdAt: Timestamp.now(),
+    });
+  });
+  await assertSucceeds(updateDoc(doc(db('legacy1'), 'users', 'legacy1'), {
+    displayName: 'Legacy Updated', city: 'Karachi',
+  }));
 });

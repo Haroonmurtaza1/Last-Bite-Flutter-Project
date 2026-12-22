@@ -9,7 +9,7 @@ bool sameCity(String customerCity, String shopCity) =>
     normalizeCity(customerCity).isNotEmpty &&
     normalizeCity(customerCity) == normalizeCity(shopCity);
 
-enum UserRole { customer, shop, charity }
+enum UserRole { customer, shop, charity, admin }
 
 extension UserRoleValue on UserRole {
   String get value => name;
@@ -22,6 +22,8 @@ class AppProfile {
     required this.role,
     required this.charityApproved,
     required this.city,
+    this.charityReviewStatus = 'pending',
+    this.charityReviewNote = '',
   });
 
   final String uid;
@@ -29,16 +31,47 @@ class AppProfile {
   final UserRole role;
   final bool charityApproved;
   final String city;
+  final String charityReviewStatus;
+  final String charityReviewNote;
 
   factory AppProfile.fromDocument(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? <String, dynamic>{};
+    final approved = data['charityApproved'] as bool? ?? false;
+    final rawStatus = data['charityReviewStatus'];
+    final status = rawStatus is String && rawStatus.trim().isNotEmpty
+        ? rawStatus.trim()
+        : (approved ? 'approved' : 'pending');
     return AppProfile(
       uid: doc.id,
       displayName: data['displayName'] as String? ?? '',
       role: UserRole.values.byName(data['role'] as String? ?? 'customer'),
-      charityApproved: data['charityApproved'] as bool? ?? false,
+      charityApproved: approved,
       city: data['city'] as String? ?? '',
+      charityReviewStatus: status,
+      charityReviewNote: data['charityReviewNote'] as String? ?? '',
     );
+  }
+}
+
+class CharityDocumentDraft {
+  const CharityDocumentDraft({
+    required this.title,
+    this.documentBytes,
+  });
+
+  final String title;
+  final Uint8List? documentBytes;
+
+  void validate() {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty || trimmed.length > 120) {
+      throw ArgumentError('Enter a document title (1 to 120 characters).');
+    }
+    if (documentBytes == null ||
+        documentBytes!.isEmpty ||
+        documentBytes!.length > 160 * 1024) {
+      throw ArgumentError('Attach a verification document under 160 KB.');
+    }
   }
 }
 
@@ -50,6 +83,7 @@ class OfferDraft {
     required this.quantity,
     required this.pickupStart,
     required this.pickupEnd,
+    this.details = '',
     this.photoBytes,
   });
 
@@ -59,6 +93,7 @@ class OfferDraft {
   final int quantity;
   final DateTime pickupStart;
   final DateTime pickupEnd;
+  final String details;
   final Uint8List? photoBytes;
 
   void validate() {
@@ -67,8 +102,12 @@ class OfferDraft {
         photoBytes!.length > 160 * 1024) {
       throw ArgumentError('Add a bag photo under 160 KB.');
     }
-    if (!{'bakery', 'meals', 'sweets'}.contains(category)) {
-      throw ArgumentError('Choose bakery, meals, or sweets.');
+    final trimmedCategory = category.trim();
+    if (trimmedCategory.isEmpty || trimmedCategory.length > 40) {
+      throw ArgumentError('Enter a food category (1 to 40 characters).');
+    }
+    if (details.trim().length > 300) {
+      throw ArgumentError('Bag details must be 300 characters or fewer.');
     }
     if (quantity < 1 || quantity > 50) {
       throw ArgumentError('Enter a quantity from 1 to 50.');

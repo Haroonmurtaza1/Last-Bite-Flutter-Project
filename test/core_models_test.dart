@@ -63,12 +63,13 @@ void main() {
     );
   });
 
-  test('valid offer passes validation', () {
+  test('valid offer accepts custom category and bag details within limits', () {
     final start = DateTime.now().add(const Duration(hours: 1));
     final end = start.add(const Duration(hours: 1));
     expect(
       () => OfferDraft(
-        category: 'meals',
+        category: 'Fast Food',
+        details: '2 burgers, fries, and 1 brownie',
         originalPricePkr: 800,
         pricePkr: 350,
         quantity: 5,
@@ -77,6 +78,31 @@ void main() {
         photoBytes: Uint8List.fromList([1, 2, 3]),
       ).validate(),
       returnsNormally,
+    );
+    expect(
+      () => OfferDraft(
+        category: '   ',
+        originalPricePkr: 800,
+        pricePkr: 350,
+        quantity: 5,
+        pickupStart: start,
+        pickupEnd: end,
+        photoBytes: Uint8List.fromList([1, 2, 3]),
+      ).validate(),
+      throwsArgumentError,
+    );
+    expect(
+      () => OfferDraft(
+        category: 'Meals',
+        details: 'x' * 301,
+        originalPricePkr: 800,
+        pricePkr: 350,
+        quantity: 5,
+        pickupStart: start,
+        pickupEnd: end,
+        photoBytes: Uint8List.fromList([1, 2, 3]),
+      ).validate(),
+      throwsArgumentError,
     );
   });
 
@@ -245,5 +271,36 @@ void main() {
       throwsFormatException,
     );
     expect(() => parseOsrmRoute({}), throwsFormatException);
+  });
+
+  test('UserRole includes admin and CharityDocumentDraft validates inputs', () {
+    expect(UserRole.values, contains(UserRole.admin));
+    expect(UserRole.admin.value, 'admin');
+
+    expect(
+      () => CharityDocumentDraft(
+        title: '   ',
+        documentBytes: Uint8List.fromList([1, 2, 3]),
+      ).validate(),
+      throwsArgumentError,
+    );
+    expect(
+      () => CharityDocumentDraft(title: 'NGO Certificate').validate(),
+      throwsArgumentError,
+    );
+    expect(
+      () => CharityDocumentDraft(
+        title: 'NGO Certificate',
+        documentBytes: Uint8List(160 * 1024 + 1),
+      ).validate(),
+      throwsArgumentError,
+    );
+    expect(
+      () => CharityDocumentDraft(
+        title: 'NGO Certificate',
+        documentBytes: Uint8List.fromList([255, 216, 255]),
+      ).validate(),
+      returnsNormally,
+    );
   });
 }

@@ -48,6 +48,7 @@ class _Bag {
     required this.id,
     required this.shopId,
     required this.category,
+    required this.details,
     required this.originalPrice,
     required this.price,
     required this.pickupStart,
@@ -57,6 +58,7 @@ class _Bag {
   final String id;
   final String shopId;
   final String category;
+  final String details;
   final int originalPrice;
   final int price;
   final DateTime pickupStart;
@@ -68,6 +70,7 @@ class _Bag {
       id: doc.id,
       shopId: data['shopId'] as String,
       category: data['category'] as String,
+      details: (data['details'] as String? ?? '').trim(),
       originalPrice: data['originalPricePkr'] as int,
       price: data['pricePkr'] as int,
       pickupStart: (data['pickupStart'] as Timestamp).toDate(),
@@ -111,12 +114,19 @@ Map<String, int> availableSlotCountsByBag(
 }
 
 class _ShopInfo {
-  const _ShopInfo({required this.name, required this.city, this.lat, this.lng});
+  const _ShopInfo({
+    required this.name,
+    required this.city,
+    this.lat,
+    this.lng,
+    this.disabled = false,
+  });
 
   final String name;
   final String city;
   final double? lat;
   final double? lng;
+  final bool disabled;
 
   bool get hasCoordinates =>
       lat != null &&
@@ -135,6 +145,7 @@ class _ShopInfo {
       city: data['city'] as String? ?? '',
       lat: (data['lat'] as num?)?.toDouble(),
       lng: (data['lng'] as num?)?.toDouble(),
+      disabled: data['disabled'] == true,
     );
   }
 }
@@ -148,7 +159,6 @@ class _AvailableBags extends StatefulWidget {
 }
 
 class _AvailableBagsState extends State<_AvailableBags> {
-  static const _categories = ['bakery', 'meals', 'sweets'];
   static const _priceLimits = [250, 400, 600];
   static const _distanceLimitsKm = [2.0, 5.0, 10.0];
 
@@ -424,7 +434,22 @@ class _AvailableBagsState extends State<_AvailableBags> {
                         )
                         .toList();
 
+                    final categoryMap = <String, String>{};
+                    for (final bag in allAvailableBags) {
+                      final key = bag.category.trim().toLowerCase();
+                      if (key.isNotEmpty) {
+                        categoryMap.putIfAbsent(key, () => bag.category.trim());
+                      }
+                    }
+                    final dynamicCategories = categoryMap.values.toList()
+                      ..sort(
+                        (a, b) => a.toLowerCase().compareTo(b.toLowerCase()),
+                      );
+
                     final filteredBags = allAvailableBags.where((bag) {
+                      if (shops[bag.shopId]?.disabled == true) {
+                        return false;
+                      }
                       if (!widget.charity &&
                           !sameCity(
                             customerCity,
@@ -433,7 +458,8 @@ class _AvailableBagsState extends State<_AvailableBags> {
                         return false;
                       }
                       if (_selectedCategory != null &&
-                          bag.category != _selectedCategory) {
+                          bag.category.trim().toLowerCase() !=
+                              _selectedCategory!.trim().toLowerCase()) {
                         return false;
                       }
                       if (!widget.charity &&
@@ -486,7 +512,7 @@ class _AvailableBagsState extends State<_AvailableBags> {
                         ),
                         _FilterBar(
                           charity: widget.charity,
-                          categories: _categories,
+                          categories: dynamicCategories,
                           selectedCategory: _selectedCategory,
                           onCategoryChanged: (value) =>
                               setState(() => _selectedCategory = value),
@@ -767,6 +793,17 @@ class _BagCard extends StatelessWidget {
                 '${bag.category} bag',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
+              if (bag.details.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  bag.details,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,
@@ -980,6 +1017,39 @@ class _BagDetailState extends ConsumerState<_BagDetail> {
             '${widget.bag.category} bag',
             style: Theme.of(context).textTheme.headlineSmall,
           ),
+          if (widget.bag.details.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "What's included",
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.bag.details,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (widget.charity) const Text('Free charity donation'),
           if (!widget.charity)

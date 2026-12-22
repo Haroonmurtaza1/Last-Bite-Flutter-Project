@@ -89,10 +89,33 @@ class ShopHome extends ConsumerWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (!shop.data!.exists) return const _ShopProfile();
+        final isDisabled = shop.data!.data()?['disabled'] == true;
         return DefaultTabController(
           length: 2,
           child: Column(
             children: [
+              if (isDisabled)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.error.withValues(alpha: 0.12),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'This shop is disabled by an admin. You cannot post new offers until it is re-enabled.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Row(
@@ -133,11 +156,13 @@ class ShopHome extends ConsumerWidget {
                   runSpacing: 8,
                   children: [
                     FilledButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const _NewOffer(),
-                        ),
-                      ),
+                      onPressed: isDisabled
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const _NewOffer(),
+                              ),
+                            ),
                       icon: const Icon(Icons.add),
                       label: const Text('Post bags'),
                     ),
@@ -615,7 +640,8 @@ class _NewOffer extends ConsumerStatefulWidget {
 }
 
 class _NewOfferState extends ConsumerState<_NewOffer> {
-  String category = 'bakery';
+  final categoryController = TextEditingController();
+  final detailsController = TextEditingController();
   final original = TextEditingController();
   final price = TextEditingController();
   final quantity = TextEditingController();
@@ -687,6 +713,8 @@ class _NewOfferState extends ConsumerState<_NewOffer> {
 
   @override
   void dispose() {
+    categoryController.dispose();
+    detailsController.dispose();
     original.dispose();
     price.dispose();
     quantity.dispose();
@@ -740,7 +768,8 @@ class _NewOfferState extends ConsumerState<_NewOffer> {
           .read(offerServiceProvider)
           .create(
             OfferDraft(
-              category: category,
+              category: categoryController.text.trim(),
+              details: detailsController.text.trim(),
               originalPricePkr: oldPrice,
               pricePkr: newPrice,
               quantity: count,
@@ -800,15 +829,26 @@ class _NewOfferState extends ConsumerState<_NewOffer> {
           ),
           if (preparingPhoto) const LinearProgressIndicator(),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: category,
-            decoration: const InputDecoration(labelText: 'Food category'),
-            items: const [
-              DropdownMenuItem(value: 'bakery', child: Text('Bakery')),
-              DropdownMenuItem(value: 'meals', child: Text('Meals')),
-              DropdownMenuItem(value: 'sweets', child: Text('Sweets')),
-            ],
-            onChanged: (value) => setState(() => category = value ?? category),
+          TextField(
+            controller: categoryController,
+            textCapitalization: TextCapitalization.words,
+            maxLength: 40,
+            decoration: const InputDecoration(
+              labelText: 'Food category',
+              hintText: 'e.g. Bakery, Meals, Sweets, Fast Food',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: detailsController,
+            textCapitalization: TextCapitalization.sentences,
+            maxLines: 3,
+            maxLength: 300,
+            decoration: const InputDecoration(
+              labelText: 'What is included in the bag?',
+              hintText: 'e.g. 2 croissants, 1 bread loaf, 3 brownies',
+              alignLabelWithHint: true,
+            ),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -1007,6 +1047,15 @@ class _OfferCardState extends ConsumerState<_OfferCard> {
               '${data['category']} bag',
               style: Theme.of(context).textTheme.titleLarge,
             ),
+            if ((data['details'] as String? ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                (data['details'] as String).trim(),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: 6),
             Text(
               'Rs ${data['pricePkr']} · $paid for sale · $free free · '

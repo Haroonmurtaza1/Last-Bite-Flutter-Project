@@ -4,9 +4,10 @@ Flutter 3.50 / Dart 3.14, Android first. Riverpod supplies services. Widgets mus
 
 | Path | Fields |
 | --- | --- |
-| `users/{uid}` | `uid`, `displayName`, `role` (`customer`, `shop`, `charity`), `charityApproved`, `favouriteShopIds`, `city`, `createdAt` |
-| `shops/{uid}` | `ownerUid`, `name`, `address`, `openingHours`, `city`, `lat`, `lng`, `createdAt` |
-| `bags/{bagId}` | `shopId`, `category`, `originalPricePkr`, `pricePkr`, `quantity`, `pickupStart`, `pickupEnd`, `closed`, `createdAt` |
+| `users/{uid}` | `uid`, `displayName`, `role` (`customer`, `shop`, `charity`, `admin`), `charityApproved`, `charityReviewStatus`, `charityReviewNote`, `favouriteShopIds`, `city`, `createdAt` |
+| `charityDocuments/{uid}` | `uid`, `documentTitle`, `mimeType` (`image/jpeg`), `bytes` (at most 160 KiB), `submittedAt` |
+| `shops/{uid}` | `ownerUid`, `name`, `address`, `openingHours`, `city`, `lat`, `lng`, `disabled`, `createdAt` |
+| `bags/{bagId}` | `shopId`, `category`, `details`, `originalPricePkr`, `pricePkr`, `quantity`, `pickupStart`, `pickupEnd`, `closed`, `createdAt` |
 | `bagImages/{bagId}` | `bagId`, `shopId`, `mimeType` (`image/jpeg`), `bytes` (at most 160 KiB), `createdAt` |
 | `slots/{slotId}` | `bagId`, `shopId`, `mode` (`paid`, `free`), `status` (`available`, `reserved`, `collected`), `claimantUid`, `pickupToken`, `claimedAt`, `collectedAt` |
 
@@ -17,6 +18,7 @@ Each slot is one bag and is the source of truth for availability, claims and pic
 - `DonationService.convert` re-reads all selected slots in one transaction and converts available paid slots only. If one changed, nothing converts.
 - `PickupService.confirm` parses `lastbite:<bagId>:<slotId>:<token>`, checks shop ownership and current state, and marks it collected once.
 - `ShopService.saveProfile` creates or updates a shop profile.
+- `AdminService` (`lib/features/admin/admin_service.dart`) uploads compressed JPEG charity verification documents (`charityDocuments/{uid}`), saves admin approve/reject decisions on `users/{uid}`, and toggles `shops/{uid}.disabled`. Admin accounts are promoted manually in the Firebase console (`role: "admin"`).
 - `RouteService` (`lib/core/route_service.dart`) queries the free public OSRM driving route endpoint for `LiveDirectionsMap` (`lib/features/customer/live_directions_map.dart`), which combines live `Geolocator.getPositionStream()` updates with an OpenStreetMap route polyline and an external Google Maps fallback. No paid maps or Firestore schema changes are required.
 - New offers require a compressed JPEG. `OfferService.create` writes the offer, its image and stock slots in one batch. Existing offers without images display a category fallback. City comparison trims and folds case in the UI; spelling variants are separate cities.
 

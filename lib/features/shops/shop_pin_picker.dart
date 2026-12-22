@@ -4,6 +4,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme.dart';
+
 class ShopPinPicker extends StatefulWidget {
   const ShopPinPicker({super.key, this.initial});
   final LatLng? initial;
@@ -82,7 +84,7 @@ class _ShopPinPickerState extends State<ShopPinPicker> {
                       builder: (_, _, _) => const Icon(
                         Icons.location_pin,
                         size: 48,
-                        color: Color(0xFF1F5138),
+                        color: LastBiteColors.indigo,
                       ),
                       onDragEnd: (_, location) =>
                           setState(() => point = location),
