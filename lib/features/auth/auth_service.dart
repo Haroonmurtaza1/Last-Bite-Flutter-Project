@@ -32,10 +32,16 @@ class AuthService {
     required UserRole role,
     String city = '',
   }) async {
-    final name = displayName.trim();
-    if (name.isEmpty) throw const AppError('Enter your name.');
-    if (role == UserRole.customer && normalizeCity(city).isEmpty) {
-      throw const AppError('Enter your city.');
+    final nameError = validateDisplayName(displayName);
+    if (nameError != null) throw AppError(nameError);
+    final emailError = validateEmailAddress(email);
+    if (emailError != null) throw AppError(emailError);
+    final passwordError = validateNewPassword(password);
+    if (passwordError != null) throw AppError(passwordError);
+    final name = displayName.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (role == UserRole.customer) {
+      final cityError = validateCityName(city);
+      if (cityError != null) throw AppError(cityError);
     }
     final credential = await auth.createUserWithEmailAndPassword(
       email: email.trim(),
@@ -69,19 +75,22 @@ class AuthService {
   Future<void> signOut() => auth.signOut();
 
   Future<void> updateProfile(String displayName, String city) async {
-    final name = displayName.trim();
-    if (name.isEmpty) throw const AppError('Enter your name.');
+    final nameError = validateDisplayName(displayName);
+    if (nameError != null) throw AppError(nameError);
+    final name = displayName.trim().replaceAll(RegExp(r'\s+'), ' ');
     final uid = auth.currentUser?.uid;
     if (uid == null) {
       throw const AppError('Sign in again to update your profile.');
     }
     final profile = await currentProfile();
-    if (profile?.role == UserRole.customer && normalizeCity(city).isEmpty) {
-      throw const AppError('Enter your city.');
+    final cleanedCity = city.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (profile?.role == UserRole.customer || cleanedCity.isNotEmpty) {
+      final cityError = validateCityName(cleanedCity);
+      if (cityError != null) throw AppError(cityError);
     }
     await db.collection('users').doc(uid).update({
       'displayName': name,
-      'city': city.trim().replaceAll(RegExp(r'\s+'), ' '),
+      'city': cleanedCity,
     });
   }
 }

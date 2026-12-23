@@ -9,6 +9,48 @@ bool sameCity(String customerCity, String shopCity) =>
     normalizeCity(customerCity).isNotEmpty &&
     normalizeCity(customerCity) == normalizeCity(shopCity);
 
+String? validateDisplayName(String value) {
+  final trimmed = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (trimmed.length < 2 ||
+      trimmed.length > 60 ||
+      !RegExp(r'[A-Za-z]').hasMatch(trimmed) ||
+      !RegExp(r"^[A-Za-z0-9\s.'-]+$").hasMatch(trimmed)) {
+    return 'Enter a valid name using letters (at least 2 characters).';
+  }
+  return null;
+}
+
+String? validateCityName(String value) {
+  final trimmed = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (trimmed.length < 2 ||
+      trimmed.length > 50 ||
+      !RegExp(r"^[A-Za-z][A-Za-z\s'-]*$").hasMatch(trimmed)) {
+    return 'Enter a valid city name using letters.';
+  }
+  return null;
+}
+
+String? validateEmailAddress(String value) {
+  final trimmed = value.trim();
+  if (trimmed.contains('..') ||
+      !RegExp(
+        r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
+      ).hasMatch(trimmed)) {
+    return 'Enter a valid email address (e.g. name@example.com).';
+  }
+  return null;
+}
+
+String? validateNewPassword(String value) {
+  if (value.trim().length < 8 ||
+      value.length > 72 ||
+      !RegExp(r'[A-Za-z]').hasMatch(value) ||
+      !RegExp(r'[0-9]').hasMatch(value)) {
+    return 'Password must be at least 8 characters with a letter and a number.';
+  }
+  return null;
+}
+
 enum UserRole { customer, shop, charity, admin }
 
 extension UserRoleValue on UserRole {

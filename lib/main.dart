@@ -159,23 +159,31 @@ class _SignInScreenState extends ConsumerState<_SignInScreen> {
   }
 
   Future<void> submit() async {
-    final address = email.text.trim();
-    if (!address.contains('@') || !address.split('@').last.contains('.')) {
-      setState(() => error = 'Enter a valid email address.');
+    final emailError = validateEmailAddress(email.text);
+    if (emailError != null) {
+      setState(() => error = emailError);
       return;
     }
-    if (password.text.length < 6) {
+    if (registering) {
+      final nameError = validateDisplayName(name.text);
+      if (nameError != null) {
+        setState(() => error = nameError);
+        return;
+      }
+      if (role == UserRole.customer) {
+        final cityError = validateCityName(city.text);
+        if (cityError != null) {
+          setState(() => error = cityError);
+          return;
+        }
+      }
+      final passwordError = validateNewPassword(password.text);
+      if (passwordError != null) {
+        setState(() => error = passwordError);
+        return;
+      }
+    } else if (password.text.length < 6) {
       setState(() => error = 'Password must be at least 6 characters.');
-      return;
-    }
-    if (registering && name.text.trim().isEmpty) {
-      setState(() => error = 'Enter your name.');
-      return;
-    }
-    if (registering &&
-        role == UserRole.customer &&
-        normalizeCity(city.text).isEmpty) {
-      setState(() => error = 'Enter your city.');
       return;
     }
     setState(() {
@@ -350,7 +358,12 @@ class _SignInScreenState extends ConsumerState<_SignInScreen> {
               TextField(
                 controller: password,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password'),
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  helperText: registering
+                      ? 'At least 8 characters with a letter and a number'
+                      : null,
+                ),
               ),
               const SizedBox(height: 12),
               if (error != null)

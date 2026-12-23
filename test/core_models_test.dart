@@ -314,4 +314,33 @@ void main() {
     expect(clampClaimQuantity(8, 4), 4);
     expect(clampClaimQuantity(60, 75), 50);
   });
+
+  test('signup and profile validators reject junk input and accept valid values', () {
+    expect(validateDisplayName(',.....'), isNotNull);
+    expect(validateDisplayName('   '), isNotNull);
+    expect(validateDisplayName('12345'), isNotNull);
+    expect(validateDisplayName('A'), isNotNull);
+    expect(validateDisplayName('Muhammad Haroon'), isNull);
+    expect(validateDisplayName('Shop 1'), isNull);
+    expect(validateDisplayName("Al-Madina's Bakery"), isNull);
+
+    expect(validateCityName('.....'), isNotNull);
+    expect(validateCityName('1234'), isNotNull);
+    expect(validateCityName(''), isNotNull);
+    expect(validateCityName('Lahore'), isNull);
+    expect(validateCityName('Dera Ghazi Khan'), isNull);
+
+    expect(validateEmailAddress('a@b.'), isNotNull);
+    expect(validateEmailAddress('..@test.com'), isNotNull);
+    expect(validateEmailAddress('notanemail'), isNotNull);
+    expect(validateEmailAddress('haroon@example.com'), isNull);
+    expect(validateEmailAddress('shop1@lastbite.pk'), isNull);
+
+    expect(validateNewPassword('........'), isNotNull);
+    expect(validateNewPassword('abcdefgh'), isNotNull);
+    expect(validateNewPassword('12345678'), isNotNull);
+    expect(validateNewPassword('abc123'), isNotNull);
+    expect(validateNewPassword('LastBite1'), isNull);
+    expect(validateNewPassword('pass1234'), isNull);
+  });
 }
